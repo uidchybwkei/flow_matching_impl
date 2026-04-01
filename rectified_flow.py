@@ -12,13 +12,15 @@ class RectifiedFlow:
         """
         return x_t + v * dt
 
-    def create_flow(self, x_1, t):
+    def create_flow(self, x_1, t, x_0=None):
         """
             x_1: 原图 [B, C, H, W]
             t: 时间 范围为[0, 1], 维度为 [B]
+            x_0: noisy image [B, C, H, W]
         """
         
-        x_0 = torch.randn_like(x_1) # noisy image
+        if x_0 is None:
+            x_0 = torch.randn_like(x_1) # noisy image
         t = t[:, None, None, None]
         
         x_t = (1 - t) * x_0 + t * x_1

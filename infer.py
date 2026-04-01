@@ -12,6 +12,7 @@ def infer(
     num_imgs=5,
     y=None,
     cfg_scale=7.0,
+    save_noise_path=None,
     save_path='./results'
 ):
     
@@ -41,6 +42,7 @@ def infer(
         dt = 1.0 / steps
         
         x_t = torch.randn(1, 1, 28, 28).to(device)
+        noise = x_t.detach().cpu().numpy()
         
         if y is not None:
             y_i = y[i].unsqueeze(0)
@@ -67,6 +69,9 @@ def infer(
         img = img.astype('uint8')
         
         cv2.imwrite(os.path.join(save_path, f'{i}.png'), img)
+        
+        if save_noise_path is not None:
+            np.save(os.path.join(save_noise_path, f'{i}.npy'), noise)
         
     
 if __name__ == '__main__':
