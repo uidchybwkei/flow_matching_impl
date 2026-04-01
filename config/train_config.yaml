@@ -1,0 +1,9 @@
+base_channels: 16
+epochs: 50
+batch_size: 16
+lr_adjust_epoch: 25
+batch_print_interval: 100
+checkpoint_save_interval: 10
+save_path: ./checkpoints/v1.1-cfg
+use_cfg: true # whether to use classifier-free guidance in training
+device: mps

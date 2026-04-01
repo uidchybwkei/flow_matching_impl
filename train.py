@@ -8,16 +8,25 @@ from model import MiniUnet
 from torch.optim import Adam, AdamW
 from torch.optim.lr_scheduler import StepLR
 from rectified_flow import RectifiedFlow
+import yaml
 
 
-def train(
-    base_channels=16,
-    epochs=10,
-    batch_size=128,
-    lr_adjust_epoch=50,
-    batch_print_interval=100,
-    checkpoint_save_interval=1
-):
+def train(config: str):
+    
+    with open(config, 'r') as f:
+        config = yaml.safe_load(f)
+    
+    base_channels = config['base_channels']
+    epochs = config['epochs']
+    batch_size = config['batch_size']
+    lr_adjust_epoch = config['lr_adjust_epoch']
+    batch_print_interval = config['batch_print_interval']
+    checkpoint_save_interval = config['checkpoint_save_interval']
+    save_path = config['save_path']
+    use_cfg = config['use_cfg']
+    device = config['device']
+    
+    print(f"Training with config: {config}")
     
     
     transform = Compose([ToTensor()])
@@ -31,7 +40,7 @@ def train(
     dataloader = DataLoader(dataset, batch_size, shuffle=True)
     
     model = MiniUnet(base_channels)
-    model.to("mps")
+    model.to(device)
     
     optimizer = AdamW(model.parameters(), lr=1e-4, weight_decay=0.1)
     
@@ -45,20 +54,34 @@ def train(
     
     for epoch in range(epochs):
         for batch, data in enumerate(dataloader):
-            x_1, _ = data
+            x_1, y = data # x_1: 图像, y: 标签
             
             t = torch.rand(x_1.size(0)) # 采样 [0, 1] 的时间 t 的标准正态分布
             
             x_t, x_0 = RF.create_flow(x_1, t)
             
-            x_t = x_t.to("mps")
-            x_1 = x_1.to("mps")
-            x_0 = x_0.to("mps")
-            t = t.to("mps")
+            x_t = x_t.to(device)
+            x_1 = x_1.to(device)
+            x_0 = x_0.to(device)
+            t = t.to(device)
             
             optimizer.zero_grad()
             
-            v_pred = model(x_t, t) # MiniUNet 预测的是速度
+            # 将 batch 复制一份用于 CFG 训练：前一半使用真实标签（conditional），后一半用空标签（-1，unconditional），
+            # 让模型同时学习 v(x,t,y) 和 v(x,t,∅)，以便推理时进行 guidance
+            if use_cfg:
+                x_t = torch.cat([x_t, x_t.clone()], dim=0)
+                t = torch.cat([t, t.clone()], dim=0)
+                y = torch.cat([y, -torch.ones_like(y)], dim=0)
+                x_1 = torch.cat([x_1, x_1.clone()], dim=0)
+                x_0 = torch.cat([x_0, x_0.clone()], dim=0)
+                
+                y = y.to(device)
+            else:
+                y = None
+            
+            
+            v_pred = model(x_t, t, y) # MiniUNet 预测的是速度
             
             loss = RF.mse_loss(v_pred, x_1, x_0)
             
@@ -84,11 +107,5 @@ def train(
             
 
 if __name__ == '__main__':
-    train(
-        base_channels=64, 
-        epochs=100,
-        batch_size=16,
-        lr_adjust_epoch=50,
-        checkpoint_save_interval=10
-    )
+    train('./config/train_config.yaml')
 
